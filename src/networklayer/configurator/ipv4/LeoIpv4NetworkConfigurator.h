@@ -211,6 +211,7 @@ public:
     int getKPathPingGroupCount() const { return static_cast<int>(configuredKPathEndpointPairs.size()); }
     std::shared_ptr<const std::vector<int32_t>> pinKPath(
         int sourceNodeId, int destinationNodeId, int pathGroup, int pathIndex) const;
+    std::shared_ptr<const std::vector<int32_t>> pinKPath(int pathGroup, int pathIndex) const;
     int getPinnedKPathNextHopInterface(int currentNodeId, int destinationNodeId,
                                      const std::vector<int32_t>& nodes);
     bool isKPathPingRoutingEnabled() const { return kPathPingRouting; }

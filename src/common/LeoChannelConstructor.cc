@@ -120,6 +120,30 @@ void LeoChannelConstructor::initialize(int stage)
         // Get general network configuration
         networkName = parent->getName();
         linkDataRate = par("dataRate").doubleValue();
+        userTerminalDataRate = par("userTerminalDataRate").doubleValue();
+        sharedIslBudget = par("sharedIslBudget").doubleValue();
+        if (!std::isfinite(userTerminalDataRate) || userTerminalDataRate < 0 ||
+            !std::isfinite(sharedIslBudget) || sharedIslBudget < 0)
+            throw cRuntimeError("Invalid terminal data rate or shared ISL budget");
+        if (sharedIslBudget > 0) {
+            auto readIds = [this](const char *name, int minimum) {
+                std::istringstream input(par(name).stdstringValue());
+                std::vector<int> ids;
+                int id;
+                while (input >> id) {
+                    if (id < minimum || std::find(ids.begin(), ids.end(), id) != ids.end())
+                        throw cRuntimeError("Invalid or repeated ID in %s", name);
+                    ids.push_back(id);
+                }
+                if (!input.eof() || ids.empty())
+                    throw cRuntimeError("%s requires a list of IDs", name);
+                return ids;
+            };
+            sharedIslRanks = readIds("sharedIslRanks", 1);
+            sharedIslPathGroups = readIds("sharedIslPathGroups", 0);
+            if (sharedIslBudget / sharedIslRanks.size() > linkDataRate)
+                throw cRuntimeError("Per-rank shared ISL rate exceeds dataRate");
+        }
         queueSize = par("queueSize");
         if (queueSize < -1)
             throw cRuntimeError("queueSize must be -1 (unlimited) or a non-negative packet count");
@@ -168,6 +192,7 @@ void LeoChannelConstructor::handleMessage(cMessage *msg)
         //setUpInterfaces();
         updateChannels();
         configurator->updateForwardingStates(simTime());
+        updateSharedIslBudget();
 
         //update all routing tables
         //perform global arp
@@ -184,6 +209,7 @@ void LeoChannelConstructor::handleMessage(cMessage *msg)
             addPPPInterfaces();
             finalizeUserTerminalLinks();
             configurator->refreshKPathsAfterReconnect();
+            updateSharedIslBudget();
         }
         publishNextUserTerminalHandoverTime();
         scheduleUserTerminalHandoverTimer();
@@ -216,6 +242,7 @@ void LeoChannelConstructor::handleMessage(cMessage *msg)
         configurator->setGroundStationsWithEndpoints();
 
         configurator->updateForwardingStates(simTime());
+        updateSharedIslBudget();
 
         configurator->setIpv4NodeIds();
 
@@ -610,9 +637,64 @@ void LeoChannelConstructor::updateUserTerminalChannelDelay(const ActiveUserTermi
                                                                   link.userTerminalMobility->getLUTPositionX(), 0);
     const double delaySeconds = distanceKm * 1000.0 / SPEED_OF_LIGHT_M_PER_S;
     link.forwardChannel->setDelay(delaySeconds);
-    link.forwardChannel->setDatarate(linkDataRate);
+    link.forwardChannel->setDatarate(userTerminalDataRate);
     link.reverseChannel->setDelay(delaySeconds);
-    link.reverseChannel->setDatarate(linkDataRate);
+    link.reverseChannel->setDatarate(userTerminalDataRate);
+}
+
+cDatarateChannel *LeoChannelConstructor::findFirstIsl(const std::vector<int32_t>& nodes) const
+{
+    for (size_t i = 1; i < nodes.size(); ++i) {
+        const auto source = nodes[i - 1], target = nodes[i];
+        if (source < 0 || source >= numOfSats || target < 0 || target >= numOfSats)
+            continue;
+        auto *sourceModule = satelliteModules[source];
+        for (int port = 0; port < sourceModule->gateSize("pppg"); ++port) {
+            auto *out = sourceModule->gateHalf("pppg", cGate::OUTPUT, port);
+            auto *next = out->getNextGate();
+            if (next && next->getOwnerModule() == satelliteModules[target])
+                return check_and_cast<cDatarateChannel *>(out->getChannel());
+        }
+        throw cRuntimeError("Shared rank uses a missing ISL %d -> %d", source, target);
+    }
+    throw cRuntimeError("Shared rank has no inter-satellite hop to rate-limit");
+}
+
+void LeoChannelConstructor::updateSharedIslBudget()
+{
+    if (sharedIslBudget == 0)
+        return;
+    if (!configurator->isKPathPingRoutingEnabled())
+        throw cRuntimeError("The shared ISL budget requires saved K-path forwarding");
+
+    std::unordered_set<cDatarateChannel *> channels;
+    for (int rank : sharedIslRanks) {
+        if (rank > configurator->par("numOfKPaths").intValue())
+            throw cRuntimeError("Shared ISL rank %d is outside the configured ranks", rank);
+        cDatarateChannel *selected = nullptr;
+        for (int group : sharedIslPathGroups) {
+            if (group >= configurator->getKPathPingGroupCount())
+                throw cRuntimeError("Shared ISL group %d is outside the configured groups", group);
+            auto path = configurator->pinKPath(group, rank);
+            if (!path)
+                continue;
+            auto *channel = findFirstIsl(*path);
+            if (selected && selected != channel)
+                throw cRuntimeError("Shared rank %d does not use the same first ISL in all groups", rank);
+            selected = channel;
+        }
+        if (selected && !channels.insert(selected).second)
+            throw cRuntimeError("Two shared ranks select the same directed ISL");
+    }
+    // Retain each rank's configured slice even when another rank is unavailable.
+    const double perRankRate = sharedIslBudget / sharedIslRanks.size();
+    for (auto *channel : budgetedIsls)
+        if (!channels.count(channel))
+            channel->setDatarate(linkDataRate);
+    for (auto *channel : channels)
+        if (channel->getNominalDatarate() != perRankRate)
+            channel->setDatarate(perRankRate);
+    budgetedIsls.swap(channels);
 }
 
 void LeoChannelConstructor::setUpGSLinks()
@@ -1303,9 +1385,11 @@ void LeoChannelConstructor::updateTimedLink(const TimedLinkRecord& linkRecord)
     }
 
     linkRecord.forwardChannel->setDelay(delaySeconds);
-    linkRecord.forwardChannel->setDatarate(linkDataRate);
+    if (budgetedIsls.empty() || !budgetedIsls.count(linkRecord.forwardChannel))
+        linkRecord.forwardChannel->setDatarate(linkDataRate);
     linkRecord.reverseChannel->setDelay(delaySeconds);
-    linkRecord.reverseChannel->setDatarate(linkDataRate);
+    if (budgetedIsls.empty() || !budgetedIsls.count(linkRecord.reverseChannel))
+        linkRecord.reverseChannel->setDatarate(linkDataRate);
 }
 
 void LeoChannelConstructor::createGroundStationLink(int gsNum, int satNum)

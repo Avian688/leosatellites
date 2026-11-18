@@ -1529,6 +1529,15 @@ int LeoIpv4NetworkConfigurator::getKPathPingPeerNodeId(int pathGroup, int endpoi
 }
 
 std::shared_ptr<const std::vector<int32_t>> LeoIpv4NetworkConfigurator::pinKPath(
+    int pathGroup, int pathIndex) const
+{
+    if (pathGroup < 0 || pathGroup >= static_cast<int>(configuredKPathEndpointPairs.size()))
+        return {};
+    const auto [source, destination] = configuredKPathEndpointPairs[pathGroup];
+    return pinKPath(source, destination, pathGroup, pathIndex);
+}
+
+std::shared_ptr<const std::vector<int32_t>> LeoIpv4NetworkConfigurator::pinKPath(
     int sourceNodeId, int destinationNodeId, int pathGroup, int pathIndex) const
 {
     if (!kPathPingRouting)

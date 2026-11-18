@@ -25,6 +25,10 @@ simple LeoChannelConstructor
        double captureReplayAt @unit(s) = default(-1s); // Capture just before this original time; -1 disables capture.
        string replayStateFile = default(""); // Capture output or replay input (.leoreplay).
        double dataRate @unit(bps) = default(10Mbps);
+       double userTerminalDataRate @unit(bps) = default(dataRate);
+       double sharedIslBudget @unit(bps) = default(0bps);
+       string sharedIslRanks = default(""); // One-based saved ranks sharing the budget.
+       string sharedIslPathGroups = default(""); // Zero-based groups, in canonical endpoint order.
        int queueSize = default(1000); // Default packet capacity; explicit ppp[*].queue.packetCapacity takes precedence. -1 means unlimited.
        string interfaceType = default("leosatellites.linklayer.ppp.PppInterfaceMutable"); // Select queues with ppp[*].queue.typename; no custom interface is needed.
        string handoverOracleModule = default("^.handoverOracle"); // Optional UserTerminalHandoverOracle module.

@@ -92,6 +92,11 @@ protected:
     simtime_t userTerminalHandoverDowntime;
     simtime_t nextUserTerminalUpdate;
     double linkDataRate = 0;
+    double userTerminalDataRate = 0;
+    double sharedIslBudget = 0;
+    std::vector<int> sharedIslRanks;
+    std::vector<int> sharedIslPathGroups;
+    std::unordered_set<cDatarateChannel *> budgetedIsls;
     int queueSize;
     simtime_t currentInterval;
 
@@ -116,6 +121,8 @@ protected:
     void setUpInterfaces();
     void cacheNetworkModules();
     void updateTimedLink(const TimedLinkRecord& linkRecord);
+    void updateSharedIslBudget();
+    cDatarateChannel *findFirstIsl(const std::vector<int32_t>& nodes) const;
     void createGroundStationLink(int gsNum, int satNum);
     void removeGroundStationLink(int gsNum, int satNum, ActiveGroundStationLink& link);
     bool refreshUserTerminalLinks(bool forceUpdate);

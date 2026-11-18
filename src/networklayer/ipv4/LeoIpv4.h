@@ -39,6 +39,7 @@ protected:
     int kPathTcpClientPort = 4000;
     int kPathTcpServerPort = 1000;
     int kPathTcpSubflows = 1;
+    std::vector<int> kPathTcpRankMap;
     int nodeId;
     std::unordered_map<uint32_t,uint32_t> nextHops;   //Destination Address (int format) -> Interface ID
     std::vector<int> primaryNextHopInterfaces;

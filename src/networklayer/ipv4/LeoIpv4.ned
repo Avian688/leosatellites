@@ -27,5 +27,8 @@ simple LeoIpv4 extends Ipv4
     int kPathTcpClientPort = default(4000);
     int kPathTcpServerPort = default(1000);
     int kPathTcpSubflows = default(1);
+    // Optional saved ranks for offsets 1..kPathTcpSubflows, with offset 0 using the first rank.
+    // Set the same map on both endpoints. An empty map retains the port-offset ranks.
+    string kPathTcpRankMap = default("");
     @class(inet::LeoIpv4);
 }

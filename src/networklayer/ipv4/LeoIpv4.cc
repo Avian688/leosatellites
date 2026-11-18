@@ -16,6 +16,7 @@
 #include "LeoKPathRouteTag.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <sstream>
 
@@ -84,6 +85,17 @@ void LeoIpv4::initialize(int stage)
         kPathTcpClientPort = par("kPathTcpClientPort");
         kPathTcpServerPort = par("kPathTcpServerPort");
         kPathTcpSubflows = par("kPathTcpSubflows");
+        std::istringstream ranks(par("kPathTcpRankMap").stdstringValue());
+        for (std::string token; ranks >> token;) {
+            int rank;
+            const auto end = token.data() + token.size();
+            const auto parsed = std::from_chars(token.data(), end, rank);
+            if (parsed.ec != std::errc() || parsed.ptr != end || rank < 1)
+                throw cRuntimeError("kPathTcpRankMap requires whitespace-separated positive ranks");
+            kPathTcpRankMap.push_back(rank);
+        }
+        if (!kPathTcpRankMap.empty() && static_cast<int>(kPathTcpRankMap.size()) != kPathTcpSubflows)
+            throw cRuntimeError("kPathTcpRankMap requires one saved rank per kPathTcpSubflows slot");
         if ((kPathTcpPathGroup >= 0 || !kPathTcpPathGroups.empty()) && (kPathTcpSubflows < 1 ||
                 kPathTcpClientPort < 1 || kPathTcpServerPort < 1 ||
                 kPathTcpClientPort > 65535 - kPathTcpSubflows ||
@@ -94,10 +106,17 @@ void LeoIpv4::initialize(int stage)
     if (stage == INITSTAGE_LAST && (kPathTcpPathGroup >= 0 || !kPathTcpPathGroups.empty()) &&
             (configurator == nullptr || !configurator->isKPathPingRoutingEnabled()))
         throw cRuntimeError("K-path TCP selection requires configurator.kPathPingRouting=true (loaded snapshots)");
-    if (stage == INITSTAGE_LAST)
+    if (stage == INITSTAGE_LAST) {
         for (int group : kPathTcpPathGroups)
             if (group >= configurator->getKPathPingGroupCount())
                 throw cRuntimeError("kPathTcpPathGroups contains unknown endpoint group %d", group);
+        if (!kPathTcpRankMap.empty()) {
+            if (kPathTcpPathGroup < 0 && kPathTcpPathGroups.empty())
+                throw cRuntimeError("kPathTcpRankMap requires a configured K-path TCP endpoint group");
+            if (*std::max_element(kPathTcpRankMap.begin(), kPathTcpRankMap.end()) > configurator->par("numOfKPaths").intValue())
+                throw cRuntimeError("kPathTcpRankMap ranks must be within configurator.numOfKPaths");
+        }
+    }
 }
 
 bool LeoIpv4::getKPathTcpSelection(const Packet *packet, const Ptr<const Ipv4Header>& header,
@@ -149,7 +168,8 @@ bool LeoIpv4::getKPathTcpSelection(const Packet *packet, const Ptr<const Ipv4Hea
     if (rank < 0)
         throw cRuntimeError("TCP ports for the selected K-path endpoint pair do not match its configured port mapping");
     pathGroup = selectedGroup;
-    pathIndex = std::max(1, rank);
+    const int slot = std::max(1, rank);
+    pathIndex = kPathTcpRankMap.empty() ? slot : kPathTcpRankMap[slot - 1];
     return true;
 }
 
