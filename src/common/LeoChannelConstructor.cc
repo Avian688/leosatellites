@@ -121,6 +121,8 @@ void LeoChannelConstructor::initialize(int stage)
         networkName = parent->getName();
         linkDataRate = par("dataRate").doubleValue();
         userTerminalDataRate = par("userTerminalDataRate").doubleValue();
+        if (par("userTerminalDropTail").boolValue())
+            userTerminalPppType = cModuleType::get("leosatellites.linklayer.ppp.PppInterfaceDropTail");
         sharedIslBudget = par("sharedIslBudget").doubleValue();
         if (!std::isfinite(userTerminalDataRate) || userTerminalDataRate < 0 ||
             !std::isfinite(sharedIslBudget) || sharedIslBudget < 0)
@@ -599,7 +601,7 @@ void LeoChannelConstructor::addPPPInterfaces(){
     dirtyPppModules.clear();
 }
 
-std::pair<cGate*,cGate*> LeoChannelConstructor::getNextFreeGate(cModule *mod)
+std::pair<cGate*,cGate*> LeoChannelConstructor::getNextFreeGate(cModule *mod, bool userTerminalLink)
 {
     cGate *inGate;
     cGate *outGate;
@@ -609,6 +611,10 @@ std::pair<cGate*,cGate*> LeoChannelConstructor::getNextFreeGate(cModule *mod)
                 inGate = mod->gateHalf("pppg", cGate::INPUT, i);
                 outGate = mod->gateHalf("pppg", cGate::OUTPUT, i);
                 if(!inGate->isConnectedOutside() && !outGate->isConnectedOutside()){
+                    // A disconnected interface retains its queue when the gate is reused.
+                    if (auto *ppp = mod->getSubmodule("ppp", i); userTerminalPppType && ppp &&
+                            (ppp->getModuleType() == userTerminalPppType) != userTerminalLink)
+                        continue;
                     foundFreeGate = true;
                     break;
                 }
@@ -1153,8 +1159,8 @@ void LeoChannelConstructor::createUserTerminalLink(int userTerminalIndex, int sa
     if (satModule == nullptr || userTerminalModule == nullptr)
         return;
 
-    auto satGatePair = getNextFreeGate(satModule);
-    auto userTerminalGatePair = getNextFreeGate(userTerminalModule);
+    auto satGatePair = getNextFreeGate(satModule, true);
+    auto userTerminalGatePair = getNextFreeGate(userTerminalModule, true);
 
     cGate *inGateSat = satGatePair.first;
     cGate *outGateSat = satGatePair.second;
@@ -1271,7 +1277,10 @@ void LeoChannelConstructor::updatePPPModules(cModule *mod, bool addToGraph)
             const std::string destTypeName = destMod->getNedTypeName();
             const bool usesLegacyEndUserInterface = isEndUserTypeName(moduleTypeName) || isEndUserTypeName(destTypeName);
             const bool usesUserTerminalInterface = isUserTerminalTypeName(moduleTypeName) || isUserTerminalTypeName(destTypeName);
-            if(usesLegacyEndUserInterface && !usesUserTerminalInterface){
+            if (usesUserTerminalInterface && userTerminalPppType != nullptr) {
+                pppModuleType = userTerminalPppType;
+            }
+            else if(usesLegacyEndUserInterface && !usesUserTerminalInterface){
                 pppModuleType = cModuleType::get("leosatellites.linklayer.ppp.PppInterfaceMutable");
             }
 

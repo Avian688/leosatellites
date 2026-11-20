@@ -57,3 +57,9 @@ module PppInterfaceMutable extends NetworkInterface like IPppInterface
         ingressTC.out --> { @display("m=n"); } --> upperLayerOut;
 }
 
+module PppInterfaceDropTail extends PppInterfaceMutable
+{
+    parameters:
+        queue.typename = "inet.queueing.queue.DropTailQueue";
+}
+

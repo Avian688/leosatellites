@@ -26,6 +26,7 @@ simple LeoChannelConstructor
        string replayStateFile = default(""); // Capture output or replay input (.leoreplay).
        double dataRate @unit(bps) = default(10Mbps);
        double userTerminalDataRate @unit(bps) = default(dataRate);
+       bool userTerminalDropTail = default(false); // Use DropTail at both ends of terminal access links.
        double sharedIslBudget @unit(bps) = default(0bps);
        string sharedIslRanks = default(""); // One-based saved ranks sharing the budget.
        string sharedIslPathGroups = default(""); // Zero-based groups, in canonical endpoint order.

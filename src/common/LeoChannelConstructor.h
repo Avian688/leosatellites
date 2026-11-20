@@ -93,6 +93,7 @@ protected:
     simtime_t nextUserTerminalUpdate;
     double linkDataRate = 0;
     double userTerminalDataRate = 0;
+    cModuleType *userTerminalPppType = nullptr;
     double sharedIslBudget = 0;
     std::vector<int> sharedIslRanks;
     std::vector<int> sharedIslPathGroups;
@@ -117,7 +118,7 @@ protected:
 
     void updatePPPModules(cModule *mod, bool addToGraph);
     void setUpIpLayer(cModule* module, NetworkInterface* interface);
-    std::pair<cGate*,cGate*> getNextFreeGate(cModule *mod);
+    std::pair<cGate*,cGate*> getNextFreeGate(cModule *mod, bool userTerminalLink = false);
     void setUpInterfaces();
     void cacheNetworkModules();
     void updateTimedLink(const TimedLinkRecord& linkRecord);
