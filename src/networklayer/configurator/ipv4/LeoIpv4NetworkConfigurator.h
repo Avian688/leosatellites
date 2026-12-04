@@ -70,6 +70,9 @@ protected:
     virtual void writeModuleIDMappingsToFile(const std::string& filename);
     virtual void verifyModuleIDMappingsFromFile(const std::string& filePath);
     virtual void updateModuleIDMappingsClientServer();
+    void rebuildCurrentPathTopology();
+    const leoRouting::KShortestPathFinder& getCurrentPathTopology() const { return currentPathTopology; }
+    double getEndpointAccessOneWayDelayMs(int nodeId) const;
 protected:
     //internal state
     Topology topology;
@@ -132,8 +135,6 @@ protected:
     LeoIpv4 *getIpv4Module(int nodeId);
     void initializeKPathSnapshotConfiguration();
     void initializeKPathEndpointPairs();
-    void rebuildCurrentPathTopology();
-    double getEndpointAccessOneWayDelayMs(int nodeId) const;
     std::vector<leoRouting::KPathEndpointState> getConfiguredKPathEndpointStates() const;
     leoRouting::KShortestPathGroup computeCanonicalKShortestPathGroup(
         int32_t sourceEndpoint, int32_t destinationEndpoint) const;
